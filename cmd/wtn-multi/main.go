@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"work-tree-helper/internal/reposcan"
 	"work-tree-helper/internal/selection"
@@ -13,7 +14,7 @@ import (
 	"work-tree-helper/internal/worktree"
 )
 
-const defaultRoot = "/home/jamesray/code/vytalize"
+const defaultRoot = "."
 
 func main() {
 	var branch string
@@ -28,6 +29,8 @@ func main() {
 	flag.StringVar(&output, "output", "", "path for the .code-workspace file")
 	flag.StringVar(&sshTTL, "ssh-ttl", "1h", "ssh-add key lifetime (empty to skip -t)")
 	flag.Parse()
+
+	root = expandUserHome(root)
 
 	if branch == "" {
 		fmt.Fprintln(os.Stderr, "missing required --branch")
@@ -73,4 +76,24 @@ func main() {
 func fatalf(format string, args ...any) {
 	fmt.Fprintf(os.Stderr, format+"\n", args...)
 	os.Exit(1)
+}
+
+func expandUserHome(path string) string {
+	if path == "~" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return path
+		}
+		return home
+	}
+
+	if strings.HasPrefix(path, "~/") {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return path
+		}
+		return filepath.Join(home, path[2:])
+	}
+
+	return path
 }
