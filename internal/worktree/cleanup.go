@@ -16,6 +16,7 @@ const (
 	statusDetached  = "detached"
 	statusMissing   = "MISSING"
 	statusCurrent   = "current"
+	statusPrimary   = "primary"
 
 	dirtyClean = "clean"
 	dirtyDirty = "DIRTY"
@@ -31,6 +32,7 @@ type cleanupEntry struct {
 	Removable  bool
 	Missing    bool
 	IsCurrent  bool
+	IsPrimary  bool
 	Index      int
 	BlockError error
 }
@@ -84,6 +86,7 @@ func Cleanup(base string, assumeYes bool, in io.Reader, out io.Writer, errOut io
 	fmt.Fprintf(out, "  - %s (still has changes vs %s)\n", statusDiff, base)
 	fmt.Fprintln(out, "  - DIRTY (uncommitted changes)")
 	fmt.Fprintln(out, "  - detached (needs manual inspection)")
+	fmt.Fprintln(out, "  - primary (main checkout worktree)")
 	fmt.Fprintln(out, "  - current (the worktree you are running from)")
 	fmt.Fprintln(out, "  - MISSING (handled via prune only)")
 
@@ -140,9 +143,26 @@ func evaluateEntry(entry *cleanupEntry, base string, currentPath string) {
 	entry.Dirty = dirtyNA
 	entry.Status = statusDiff
 	entry.IsCurrent = currentPath != "" && samePath(entry.Path, currentPath)
+	entry.IsPrimary = false
+
+	if isPrimary, ok := isPrimaryWorktree(entry.Path); ok {
+		entry.IsPrimary = isPrimary
+	}
 
 	if entry.IsCurrent {
 		entry.Status = statusCurrent
+		if isDirty, ok := worktreeDirty(entry.Path); ok {
+			if isDirty {
+				entry.Dirty = dirtyDirty
+			} else {
+				entry.Dirty = dirtyClean
+			}
+		}
+		return
+	}
+
+	if entry.IsPrimary {
+		entry.Status = statusPrimary
 		if isDirty, ok := worktreeDirty(entry.Path); ok {
 			if isDirty {
 				entry.Dirty = dirtyDirty
@@ -251,6 +271,24 @@ func worktreeDirty(path string) (bool, bool) {
 	}
 
 	return len(bytes.TrimSpace(output)) > 0, true
+}
+
+func isPrimaryWorktree(path string) (bool, bool) {
+	cmd := exec.Command("git", "-C", path, "rev-parse", "--git-dir", "--git-common-dir")
+	output, err := cmd.Output()
+	if err != nil {
+		return false, false
+	}
+
+	lines := strings.Split(strings.TrimSpace(string(output)), "\n")
+	if len(lines) < 2 {
+		return false, false
+	}
+
+	gitDir := strings.TrimSpace(lines[0])
+	commonDir := strings.TrimSpace(lines[1])
+
+	return samePath(gitDir, commonDir), true
 }
 
 func isMergedish(base string, branch string) bool {
