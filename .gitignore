@@ -1,0 +1,17 @@
+# Binaries
+bin/
+*.exe
+*.dll
+*.so
+*.dylib
+
+# Go test / coverage outputs
+*.test
+*.out
+coverage.out
+
+# Generated VS Code workspace files
+*.code-workspace
+
+# Local release artifacts
+dist/
